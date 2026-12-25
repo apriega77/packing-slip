@@ -1,51 +1,103 @@
 # Packing Slip
 
-Situs statis untuk konten affiliate + generator pin Pinterest.
-Nama "Packing Slip" hanya placeholder, ganti di `data/site.json`.
+Static site generator and Pinterest pin builder in Python for an affiliate content site comparing email marketing tools for Etsy sellers and small online shops. "Packing Slip" is a placeholder site name configured in `data/site.json`.
 
-## Struktur
+## Features
 
-- `content/posts/*.md` : artikel. Frontmatter berisi judul, tanggal, dan daftar `pins`.
-- `content/pages/*.md` : halaman tetap (disclosure).
-- `data/links.json` : daftar link affiliate. Isi `url` dengan link affiliate kamu dan ubah `affiliate` jadi `true`.
-- `data/site.json` : nama situs, `base_url`, nama board Pinterest.
-- `build.py` : membangun situs ke `dist/`.
-- `pins/make_pins.py` : membuat gambar pin 1000x1500 dan `pins/out/pins.csv`.
-- `.github/workflows/deploy.yml` : deploy otomatis ke GitHub Pages saat push ke `main`.
+- Markdown-to-HTML static site builder (`build.py`) using Jinja2 templates (`templates/`), YAML frontmatter, comparison table wrappers, `sitemap.xml`, and `robots.txt` generation.
+- Affiliate link resolution via `aff:<key>` syntax backed by `data/links.json`. When `affiliate` is `false`, links point to the official site with `rel="noopener"` and no disclosure notice is shown. Only when `affiliate` is `true` does `build.py` add `rel="sponsored nofollow noopener"` and set `has_affiliate` so `templates/post.html` renders the affiliate disclosure notice.
+- Pinterest pin generator (`pins/make_pins.py`) that renders 1000x1500 PNG pin graphics (in `navy`, `paper`, and `marigold` styles with an airmail border), a CSV schedule, and an RSS 2.0 feed from post frontmatter.
+- Five comparison articles in `content/posts/` covering Systeme.io, MailerLite, and AWeber, plus an affiliate disclosure page in `content/pages/disclosure.md`.
 
-## Menjalankan
+## Tech Stack
 
+- Python 3 (CI uses Python `3.12`)
+- `Markdown>=3.5` (`requirements.txt`)
+- `PyYAML>=6.0`
+- `Jinja2>=3.1`
+- `Pillow>=10.0`
+
+## Project Structure
+
+```text
+packing-slip/
+├── .github/
+│   └── workflows/
+│       └── deploy.yml
+├── build.py
+├── requirements.txt
+├── content/
+│   ├── pages/
+│   │   └── disclosure.md
+│   └── posts/
+│       ├── best-free-email-plan-etsy-shop.md
+│       ├── email-marketing-cost-500-1000-subscribers.md
+│       ├── email-tools-for-etsy-sellers.md
+│       ├── mailerlite-vs-aweber.md
+│       └── mailerlite-vs-systeme-io.md
+├── data/
+│   ├── links.json
+│   └── site.json
+├── pins/
+│   ├── make_pins.py
+│   └── fonts/
+│       ├── Bricolage-OFL.txt
+│       └── SourceSerif4-OFL.txt
+├── static/
+│   └── style.css
+└── templates/
+    ├── 404.html
+    ├── base.html
+    ├── index.html
+    ├── page.html
+    └── post.html
 ```
+
+## Requirements
+
+- Python 3
+- Dependencies listed in `requirements.txt`
+- Font files `pins/fonts/Bricolage.ttf` and `pins/fonts/SourceSerif4.ttf` are bundled in the real repository (SIL Open Font License notices are in `pins/fonts/Bricolage-OFL.txt` and `pins/fonts/SourceSerif4-OFL.txt`).
+
+## Getting Started
+
+```bash
+git clone https://github.com/apriega77/packing-slip.git
+cd packing-slip
 pip install -r requirements.txt
 python pins/make_pins.py
 python build.py
 ```
 
-Buka `dist/index.html` untuk melihat hasilnya.
+`pins/make_pins.py` accepts optional `--start YYYY-MM-DD`, `--every DAYS`, and `--today YYYY-MM-DD` flags and writes:
 
-## Menulis link affiliate di artikel
+- `pins/out/<slug>-<n>.png`
+- `pins/out/pins.csv`
+- `pins/out/feed.xml`
 
-Tulis `[Systeme.io](aff:systeme)`. Kuncinya (`systeme`) dicari di `data/links.json`.
-Selama `affiliate` masih `false`, link mengarah ke situs resmi dan keterangan
-affiliate di artikel tidak ditampilkan. Setelah `true`, link diberi
-`rel="sponsored nofollow"` dan keterangan affiliate muncul otomatis.
+`build.py` writes the rendered site into `dist/` (including `dist/index.html`, `dist/404.html`, `dist/<slug>/index.html`, `dist/static/`, `dist/sitemap.xml`, `dist/robots.txt`, and `dist/pins/` copied from `pins/out/` excluding `*.csv`).
 
-## Yang perlu diisi sebelum online
+## Configuration
 
-1. `base_url` di `data/site.json` (alamat GitHub Pages atau domain kamu).
-2. Link affiliate di `data/links.json`.
-3. Di repo GitHub: Settings > Pages > Source = GitHub Actions.
+- `data/site.json`: site `name`, `tagline`, `base_url`, `description`, `pinterest_board`, `pin_start`, `pin_every`, and `pin_now`.
+- `data/links.json`: affiliate link registry keyed by tool slug (for example `systeme`, `mailerlite`, `aweber`). Write `[Systeme.io](aff:systeme)` in Markdown posts; set `url` and toggle `affiliate` to `true` when ready. The affiliate disclosure notice in `templates/post.html` appears on a post only when at least one link in that post has `"affiliate": true`.
 
-## Catatan
+## Deployment
 
-- Kolom `pins.csv` belum dicocokkan dengan template unggah massal Pinterest yang
-  berlaku. Sesuaikan nama kolomnya dengan template dari akun Pinterest Business kamu.
-- Harga dan batas paket di artikel dibaca dari halaman resmi pada tanggal di
-  frontmatter `checked`. Periksa ulang sebelum memperbarui artikel.
-- Font di `pins/fonts/` berlisensi SIL Open Font License (file OFL disertakan).
+`.github/workflows/deploy.yml` builds and deploys the site to GitHub Pages:
 
-## Aturan desain dan tulisan
+- Triggers: `push` to `main`, manual `workflow_dispatch`, and daily `schedule` (`0 1 * * *`, 01:00 UTC / 08:00 WIB).
+- Build job: runs on `ubuntu-latest` with Python `3.12`, installs `requirements.txt`, executes `python pins/make_pins.py` and `python build.py`, and uploads `dist` via `actions/upload-pages-artifact@v3`.
+- Deploy job: deploys to the `github-pages` environment via `actions/deploy-pages@v4`.
 
-Arah desain ada di `DESIGN.md` (masih draf). Proyek ini mengikuti aturan
-anti-slop (github.com/miqdadbadjuber/anti-slop). Laporan pemeriksaan terakhir
-ada di folder `anti-slop/`.
+Before deploying:
+
+1. Set `base_url` in `data/site.json`.
+2. Update affiliate links in `data/links.json` as needed.
+3. In the GitHub repository, open **Settings > Pages > Source** and select **GitHub Actions**.
+
+## Status and Known Limitations
+
+- The site name "Packing Slip" is a placeholder.
+- The CSV columns generated by `pins/make_pins.py` have not been matched to the current Pinterest Business bulk upload template and should be adjusted before bulk uploading.
+- Pricing and plan limits in `content/posts/` reflect the `checked` date in each post's frontmatter and should be re-verified before updating.
